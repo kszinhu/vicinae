@@ -84,7 +84,7 @@ for key in com.apple.security.automation.apple-events \
 done
 for key in NSAppleEventsUsageDescription NSCalendarsFullAccessUsageDescription \
            NSRemindersFullAccessUsageDescription NSContactsUsageDescription \
-           NSMicrophoneUsageDescription; do
+           NSMicrophoneUsageDescription NSCameraUsageDescription; do
   if ! /usr/libexec/PlistBuddy -c "Print :$key" "$APP/Contents/Info.plist" >/dev/null 2>&1; then
     echo "verify-dmg.sh: Info.plist is missing $key" >&2
     exit 1
@@ -101,6 +101,15 @@ echo "==> mediaremote adapter"
 if [[ ! -f "$APP/Contents/Resources/mediaremote-adapter.pl" || \
       ! -f "$APP/Contents/Frameworks/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter" ]]; then
   echo "verify-dmg.sh: MediaRemoteAdapter is not bundled, media pausing will not work" >&2
+  exit 1
+fi
+
+if [[ ! -d "$APP/Contents/Frameworks/QtMultimedia.framework" ]]; then
+  echo "verify-dmg.sh: missing QtMultimedia.framework" >&2
+  exit 1
+fi
+if ! find "$APP/Contents/PlugIns/multimedia" -type f -name '*.dylib' -print -quit | grep -q .; then
+  echo "verify-dmg.sh: missing Qt Multimedia backend plugin" >&2
   exit 1
 fi
 
