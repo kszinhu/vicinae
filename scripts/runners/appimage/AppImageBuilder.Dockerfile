@@ -31,6 +31,12 @@ RUN apt-get -y update &&	\
     libfontconfig1-dev		\
     libfreetype6-dev		\
     libglib2.0-dev			\
+    libavcodec-dev			\
+    libavformat-dev			\
+    libavutil-dev			\
+    libpulse-dev			\
+    libswresample-dev		\
+    libswscale-dev			\
     libx11-dev				\
     libxext-dev				\
     libxfixes-dev			\
@@ -348,6 +354,12 @@ RUN apt-get update \
 		wget				\
 		qtkeychain-qt6-dev	\
 		libsecret-1-dev		\
+		libavcodec-dev		\
+		libavformat-dev		\
+		libavutil-dev		\
+		libpulse-dev	\
+		libswresample-dev	\
+		libswscale-dev		\
 		libminizip-dev		\
 		squashfs-tools		\
 		ccache				\
