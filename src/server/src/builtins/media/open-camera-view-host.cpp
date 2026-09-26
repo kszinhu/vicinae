@@ -5,6 +5,7 @@
 #include <QMediaCaptureSession>
 #include <QMediaDevices>
 #include <QPermissions>
+
 #include <QWindow>
 
 #include <ranges>
@@ -13,12 +14,32 @@
 #include "builtins/media/open-camera-view-host.hpp"
 #include "common/context.hpp"
 #include "navigation-controller.hpp"
+#include "services/camera-format/camera-format.hpp"
 #include "ui/views/view-utils.hpp"
 
 namespace {
 constexpr auto CAMERA_STORAGE_KEY = "cameraDevice";
 
 QString cameraItemId(const QByteArray &deviceId) { return cameraDeviceStorageId(deviceId); }
+
+void applyHostCameraFormat(QCamera &camera, const QCameraDevice &device,
+                           const std::optional<HostCameraFormat> &hostFormat) {
+  camera.setCameraFormat({});
+  if (!hostFormat) {
+    camera.setCameraDevice(device);
+    return;
+  }
+
+  const auto selected = selectHostCameraFormat(device, *hostFormat);
+  if (!selected) {
+    camera.setCameraDevice(device);
+    return;
+  }
+
+  if (selected->extendsDeviceFormats) camera.setCameraDevice({});
+  camera.setCameraDevice(selected->device);
+  camera.setCameraFormat(selected->format);
+}
 } // namespace
 
 OpenCameraViewHost::~OpenCameraViewHost() {
@@ -116,7 +137,7 @@ void OpenCameraViewHost::selectCamera(const QString &id) {
   stopCamera();
   m_selectedDeviceId = deviceId;
   m_hasCameraError = false;
-  m_camera->setCameraDevice(*selected);
+  configureCameraDevice(*selected);
   emit camerasChanged();
   updateState();
   synchronizeCamera();
@@ -239,18 +260,39 @@ void OpenCameraViewHost::refreshCameras() {
   if (!selectedId) {
     stopCamera();
     m_camera->setCameraDevice({});
+    m_configuredDeviceId.reset();
   } else {
     const auto selected = std::ranges::find(devices, *selectedId, &QCameraDevice::id);
-    if (selected != devices.end() && m_camera->cameraDevice().id() != *selectedId) {
+    if (selected != devices.end() && m_configuredDeviceId != selectedId) {
       stopCamera();
       m_hasCameraError = false;
-      m_camera->setCameraDevice(*selected);
+      configureCameraDevice(*selected);
     }
   }
 
   emit camerasChanged();
   updateState();
   synchronizeCamera();
+}
+
+void OpenCameraViewHost::configureCameraDevice(const QCameraDevice &device) {
+  const auto hostFormat =
+      m_permissionStatus == Qt::PermissionStatus::Granted ? queryHostCameraFormat(device) : std::nullopt;
+  m_configuredDeviceId = device.id();
+  m_hostFormatPrepared = m_permissionStatus == Qt::PermissionStatus::Granted;
+
+  if (m_hostFormatPrepared)
+    applyHostCameraFormat(*m_camera, device, hostFormat);
+  else
+    m_camera->setCameraDevice(device);
+}
+
+void OpenCameraViewHost::prepareHostCameraFormat() {
+  if (m_hostFormatPrepared) return;
+  m_hostFormatPrepared = true;
+
+  const auto &device = m_camera->cameraDevice();
+  applyHostCameraFormat(*m_camera, device, queryHostCameraFormat(device));
 }
 
 void OpenCameraViewHost::selectRelativeCamera(int offset) {
@@ -278,12 +320,20 @@ void OpenCameraViewHost::synchronizeCamera() {
   const bool visible = m_logicalWindowVisible && m_nativeWindowVisible;
   const bool shouldBeActive =
       shouldCameraBeActive(m_currentView, visible, !m_videoOutput.isNull(), resolvedState());
-  if (m_camera->isActive() != shouldBeActive) m_camera->setActive(shouldBeActive);
+  if (m_camera->isActive() != shouldBeActive) {
+    if (shouldBeActive) {
+      prepareHostCameraFormat();
+    } else {
+      m_hostFormatPrepared = false;
+    }
+    m_camera->setActive(shouldBeActive);
+  }
   updateState();
 }
 
 void OpenCameraViewHost::stopCamera() {
   if (m_camera && m_camera->isActive()) m_camera->stop();
+  m_hostFormatPrepared = false;
 }
 
 void OpenCameraViewHost::setCurrentView(bool current) {

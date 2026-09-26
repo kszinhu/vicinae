@@ -15,6 +15,7 @@
 #include "ui/views/bridge-view.hpp"
 
 class QCamera;
+class QCameraDevice;
 class QMediaCaptureSession;
 class QMediaDevices;
 class QWindow;
@@ -70,6 +71,8 @@ public:
 private:
   void requestPermission();
   void refreshCameras();
+  void configureCameraDevice(const QCameraDevice &device);
+  void prepareHostCameraFormat();
   void selectRelativeCamera(int offset);
   void updateState();
   void synchronizeCamera();
@@ -90,9 +93,11 @@ private:
   QMetaObject::Connection m_windowVisibleConnection;
   std::optional<QByteArray> m_selectedDeviceId;
   std::optional<QByteArray> m_preferredDeviceId;
+  std::optional<QByteArray> m_configuredDeviceId;
   Qt::PermissionStatus m_permissionStatus = Qt::PermissionStatus::Undetermined;
   OpenCameraState m_state = OpenCameraState::AwaitingPermission;
   bool m_hasCameraError = false;
+  bool m_hostFormatPrepared = false;
   bool m_currentView = false;
   bool m_logicalWindowVisible = false;
   bool m_nativeWindowVisible = true;

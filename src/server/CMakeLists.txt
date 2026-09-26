@@ -3,7 +3,7 @@ set(CMAKE_AUTORCC ON)
 set(LIBS)
 set(TARGET vicinae-server)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Network Svg Concurrent Quick Qml GuiPrivate QuickDialogs2 QuickControls2 ShaderTools LinguistTools Multimedia)
+find_package(Qt6 REQUIRED COMPONENTS Core Network Svg Concurrent Quick Qml GuiPrivate QuickDialogs2 QuickControls2 ShaderTools LinguistTools Multimedia MultimediaPrivate)
 
 if (USE_SYSTEM_KF6)
 	find_package(KF6SyntaxHighlighting REQUIRED)
@@ -24,6 +24,7 @@ endif()
 
 list(APPEND LIBS
 	Qt6::Network Qt6::Svg Qt6::Concurrent Qt6::Quick Qt6::Qml Qt6::Multimedia
+	Qt6::MultimediaPrivate # QCameraFormat has no public constructor for an exact frame rate
 	Qt6::GuiPrivate # for deeper integration with wayland protocols, we need wl_surface
 	Qt6::QuickDialogs2 Qt6::QuickControls2 Qt6::Multimedia
 	${CMARK_LIBRARY} ${CMARK_EXT_LIBRARY}
@@ -182,6 +183,8 @@ set(SRCS
 	src/builtins/media/open-camera-state.hpp
 	src/builtins/media/open-camera-view-host.hpp
 	src/builtins/media/open-camera-view-host.cpp
+	src/services/camera-format/camera-format.hpp
+	src/services/camera-format/camera-format.cpp
 
 	src/internal/template-engine/template-engine.cpp
 	src/internal/glaze-qt.cpp
@@ -981,6 +984,7 @@ if (APPLE)
 		src/services/power-manager/macos/macos-power-manager.mm
 		src/services/audio-control/macos/coreaudio-audio-control.hpp
 		src/services/audio-control/macos/coreaudio-audio-control.cpp
+		src/services/camera-format/macos/macos-camera-format.mm
 		src/services/window-manager/macos/macos-window.hpp
 		src/services/window-manager/macos/macos-window.mm
 		src/services/window-manager/macos/macos-window-manager.hpp
@@ -1031,10 +1035,12 @@ if (APPLE)
 		src/services/desktop-notification/macos/macos-notification-client.mm
 		src/services/file-chooser/macos/mac-file-chooser.mm
 		src/services/menu-bar/macos-menu-bar.mm
+		src/services/camera-format/macos/macos-camera-format.mm
 		src/app-platform-macos.mm
 		PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 	list(APPEND LIBS "-framework ServiceManagement" "-framework UserNotifications" "-framework ScriptingBridge")
 	list(APPEND LIBS "-framework QuickLookThumbnailing" "-framework CoreGraphics")
+	list(APPEND LIBS "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo")
 
 	if (AUTO_ENABLE_AUTOSTART)
 		add_compile_definitions(AUTO_ENABLE_AUTOSTART)
@@ -1098,6 +1104,7 @@ elseif (WIN32)
 		src/services/wallpaper/windows/windows-wallpaper-backend.cpp
 		src/services/audio-control/windows/wasapi-audio-control.hpp
 		src/services/audio-control/windows/wasapi-audio-control.cpp
+		src/services/camera-format/windows/windows-camera-format.cpp
 		src/services/media-control/windows/windows-media-control.hpp
 		src/services/media-control/windows/windows-media-control.cpp
 		src/services/power-manager/windows/windows-power-manager.hpp
@@ -1107,13 +1114,14 @@ elseif (WIN32)
 		src/services/update/windows-update-installer.hpp
 		src/services/update/windows-update-installer.cpp
 	)
-	list(APPEND LIBS shell32 ole32 shlwapi user32 gdi32 advapi32 version windowsapp dwmapi comctl32 uuid uiautomationcore powrprof everything-sdk3 wintrust crypt32)
+	list(APPEND LIBS shell32 ole32 shlwapi user32 gdi32 advapi32 version windowsapp dwmapi comctl32 uuid uiautomationcore powrprof everything-sdk3 wintrust crypt32 mf mfplat mfuuid)
 	add_compile_definitions(VICINAE_BUNDLE_ID="${VICINAE_BUNDLE_ID}")
 else()
 	list(APPEND SRCS
 		src/app-platform.cpp
 		src/services/app-runtime/linux/linux-app-runtime.hpp
 		src/services/app-runtime/linux/linux-app-runtime.cpp
+		src/services/camera-format/linux/linux-camera-format.cpp
 	)
 endif()
 
