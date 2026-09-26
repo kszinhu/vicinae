@@ -1,5 +1,7 @@
 #include <private/qcameradevice_p.h>
 
+#include <QVideoFrame>
+
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -8,6 +10,10 @@
 
 namespace {
 constexpr double FRAME_RATE_EPSILON = 0.01;
+
+QString pixelFormatName(QVideoFrameFormat::PixelFormat format) {
+  return QVideoFrameFormat::pixelFormatToString(format);
+}
 
 QCameraFormat exactFrameRateFormat(const QCameraFormat &format, float frameRate) {
   const auto *source = QCameraFormatPrivate::handle(format);
@@ -35,6 +41,31 @@ QCameraDevice withAdditionalFormat(const QCameraDevice &device, const QCameraFor
   return extended.release()->create();
 }
 } // namespace
+
+QString describeCameraFormat(const QCameraFormat &format) {
+  return QStringLiteral("%1x%2, %3-%4 FPS, %5")
+      .arg(format.resolution().width())
+      .arg(format.resolution().height())
+      .arg(format.minFrameRate(), 0, 'f', 2)
+      .arg(format.maxFrameRate(), 0, 'f', 2)
+      .arg(pixelFormatName(format.pixelFormat()));
+}
+
+QString describeHostCameraFormat(const HostCameraFormat &format) {
+  return QStringLiteral("%1x%2, %3 FPS, %4")
+      .arg(format.resolution.width())
+      .arg(format.resolution.height())
+      .arg(format.frameRate ? QString::number(*format.frameRate, 'f', 2) : QStringLiteral("unknown"))
+      .arg(format.pixelFormat ? pixelFormatName(*format.pixelFormat) : QStringLiteral("unknown"));
+}
+
+QString describeVideoFrameFormat(const QVideoFrame &frame) {
+  const auto &format = frame.surfaceFormat();
+  return QStringLiteral("%1x%2, %3")
+      .arg(format.frameSize().width())
+      .arg(format.frameSize().height())
+      .arg(pixelFormatName(format.pixelFormat()));
+}
 
 std::optional<CameraFormatSelection> selectHostCameraFormat(const QCameraDevice &device,
                                                             const HostCameraFormat &hostFormat) {

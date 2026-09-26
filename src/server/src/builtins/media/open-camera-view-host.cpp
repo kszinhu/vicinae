@@ -5,7 +5,8 @@
 #include <QMediaCaptureSession>
 #include <QMediaDevices>
 #include <QPermissions>
-
+#include <QVideoFrame>
+#include <QVideoSink>
 #include <QWindow>
 
 #include <ranges>
@@ -24,21 +25,44 @@ QString cameraItemId(const QByteArray &deviceId) { return cameraDeviceStorageId(
 
 void applyHostCameraFormat(QCamera &camera, const QCameraDevice &device,
                            const std::optional<HostCameraFormat> &hostFormat) {
+  qDebug().noquote() << "Camera device:" << device.description();
+  if (hostFormat) {
+    qDebug().noquote() << "Camera host format:" << describeHostCameraFormat(*hostFormat);
+  } else {
+    qDebug() << "Camera host format: unavailable";
+  }
+
+  for (const auto &format : device.videoFormats()) {
+    qDebug().noquote() << "Camera Qt advertised format:" << describeCameraFormat(format);
+  }
+
   camera.setCameraFormat({});
   if (!hostFormat) {
     camera.setCameraDevice(device);
+    qDebug() << "Camera format selection: Qt default";
     return;
   }
 
   const auto selected = selectHostCameraFormat(device, *hostFormat);
   if (!selected) {
     camera.setCameraDevice(device);
+    qDebug() << "Camera format selection: no exact Qt format; using Qt default";
     return;
   }
 
-  if (selected->extendsDeviceFormats) camera.setCameraDevice({});
+  qDebug().noquote() << "Camera requested Qt format:" << describeCameraFormat(selected->format);
+  if (selected->extendsDeviceFormats) {
+    qDebug() << "Camera host FPS" << hostFormat->frameRate.value_or(0)
+             << "was converted to an exact Qt camera format";
+    camera.setCameraDevice({});
+  }
   camera.setCameraDevice(selected->device);
   camera.setCameraFormat(selected->format);
+  if (camera.cameraFormat() == selected->format) {
+    qDebug() << "Camera requested Qt format accepted";
+  } else {
+    qWarning() << "Camera requested Qt format rejected";
+  }
 }
 } // namespace
 
@@ -76,7 +100,13 @@ void OpenCameraViewHost::initialize() {
   connect(navigation, &NavigationController::windowVisiblityChanged, this,
           &OpenCameraViewHost::setLogicalWindowVisible);
   connect(m_mediaDevices, &QMediaDevices::videoInputsChanged, this, &OpenCameraViewHost::refreshCameras);
-  connect(m_camera, &QCamera::activeChanged, this, [this]() { updateState(); });
+  connect(m_camera, &QCamera::activeChanged, this, [this](bool active) {
+    if (active) {
+      qDebug().noquote() << "Camera active requested format:"
+                         << describeCameraFormat(m_camera->cameraFormat());
+    }
+    updateState();
+  });
   connect(m_camera, &QCamera::errorOccurred, this, [this](QCamera::Error error, const QString &errorString) {
     if (error == QCamera::NoError) return;
     m_hasCameraError = true;
@@ -102,9 +132,21 @@ void OpenCameraViewHost::attachVideoOutput(QObject *output) {
   m_captureSession->setVideoOutput(output);
   m_outputDestroyedConnection = connect(output, &QObject::destroyed, this, [this]() {
     m_videoOutput = nullptr;
+    m_videoFrameConnection = {};
     if (m_captureSession) m_captureSession->setVideoOutput(nullptr);
     synchronizeCamera();
   });
+
+  if (auto *sink = output->property("videoSink").value<QVideoSink *>()) {
+    m_videoFrameConnection =
+        connect(sink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &frame) {
+          if (!frame.isValid()) return;
+
+          qDebug().noquote() << "Camera observed frame format:" << describeVideoFrameFormat(frame);
+          disconnect(m_videoFrameConnection);
+          m_videoFrameConnection = {};
+        });
+  }
   synchronizeCamera();
 }
 
@@ -113,6 +155,8 @@ void OpenCameraViewHost::detachVideoOutput(QObject *output) {
 
   disconnect(m_outputDestroyedConnection);
   m_outputDestroyedConnection = {};
+  disconnect(m_videoFrameConnection);
+  m_videoFrameConnection = {};
   if (m_captureSession) m_captureSession->setVideoOutput(nullptr);
   m_videoOutput = nullptr;
   synchronizeCamera();

@@ -89,6 +89,7 @@ private:
   QPointer<QObject> m_videoOutput;
   QPointer<QWindow> m_window;
   QMetaObject::Connection m_outputDestroyedConnection;
+  QMetaObject::Connection m_videoFrameConnection;
   QMetaObject::Connection m_windowDestroyedConnection;
   QMetaObject::Connection m_windowVisibleConnection;
   std::optional<QByteArray> m_selectedDeviceId;
