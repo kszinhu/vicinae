@@ -332,6 +332,8 @@ class ToggleMuteCommand : public BuiltinCallbackCommand {
   }
 };
 
+#endif
+
 } // namespace
 
 class MediaExtension : public BuiltinCommandRepository {
@@ -362,5 +364,6 @@ public:
     registerCommand<SetVolumeCommand<25, BuiltinIcon::SpeakerLow>>();
     registerCommand<SetVolumeCommand<0, BuiltinIcon::SpeakerOff>>();
     registerCommand<ToggleMuteCommand>();
+#endif
   }
 };
